@@ -4,13 +4,18 @@
   (line "template<> struct Codec<selected::~a>{" cpp)
   (line "using Value=selected::~a;static constexpr auto name=\"~a\";" cpp name))
 
-(defun json-record (cpp name fields &key (prefix "f") check)
+(defun json-record (cpp name fields &key (prefix "f") check world)
   (json-type cpp name)
   (line "static Json write([[maybe_unused]] const Value& v){auto j=Json::object();")
   (loop for (k) in fields do
     (line "j[\"~a\"]=pack(v.~a~a);" k prefix k))
+  (when world
+    (line "j[\"entities\"]=pack(v.world);j[\"nextId\"]=v.world.cursor();"))
   (line "return j;} static bool read(const Json& j,[[maybe_unused]] Value& v){")
-  (line "return j.is_object() && j.size()==~d" (length fields))
+  (when world (line "Seq cursor{};"))
+  (line "return j.is_object() && j.size()==~d" (+ (length fields) (if world 2 0)))
+  (when world
+    (line "&& field(j,\"entities\",v.world) && field(j,\"nextId\",cursor) && v.world.advance(cursor)"))
   (loop for (k) in fields do
     (line "&& field(j,\"~a\",v.~a~a)" k prefix k))
   (when check (line "&& (~a)" check))
@@ -19,6 +24,7 @@
 (defun json-header (ir)
   (check-type ir validated-game)
   (line "#pragma once~%#include \"game.hpp\"~%#include \"json_codec.hpp\"")
+  (when (validated-game-components ir) (line "#include \"ecs_json.hpp\""))
   (line "namespace game_runtime::json_detail {")
   (loop for (ty values) in (validated-game-enums ir) do
     (json-type (fmt "T~a" ty) ty)
@@ -27,7 +33,10 @@
     (loop for tag in values do
       (line "if(j==\"~a\"){v=Value::V~a;return true;}" tag tag))
     (line "return false;}};"))
+  (loop for (part fields) in (validated-game-components ir) do
+    (json-record (fmt "K~a" part) part fields))
   (json-record "GameState" "GameState" (validated-game-slots ir)
+               :world (validated-game-components ir)
                :check "selected::Model::invariant(v)==Error::ok")
   (let ((action (validated-game-action ir)) (facts (validated-game-facts ir)))
     (json-record "Model::Command" (first action) (second action))

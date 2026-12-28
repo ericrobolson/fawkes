@@ -110,6 +110,13 @@ public:
     for (const auto &item : handles)
       fn(item.first);
   }
+  template <class C, class F> bool every(F fn) const {
+    auto view = registry.view<const C>();
+    for (auto h : view)
+      if (fn(registry.get<C>(h)) != Error::ok)
+        return false;
+    return true;
+  }
   // Independent batched reducers only. No structural mutation during a view.
   template <class... C, class F> void each(F fn) {
     auto view = registry.view<const EntityId, C...>();

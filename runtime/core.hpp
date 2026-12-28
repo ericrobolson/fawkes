@@ -125,6 +125,14 @@ public:
     return b;
   }
   Error submit(Command c, U budget = 64) { return apply(c, budget); }
+  // A snapshot begins a fresh journal. Replay commands to retain history.
+  static Result<Session> restore(State state) {
+    if (auto err = M::invariant(state); err != Error::ok)
+      return {{}, err};
+    Session session;
+    session.current = std::move(state);
+    return {std::move(session)};
+  }
   static Result<State> replay_events(U version, const std::vector<Entry> &entries) {
     if (version != M::version)
       return {{}, Error::incompatible};

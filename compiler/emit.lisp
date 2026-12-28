@@ -60,6 +60,22 @@
     (line "if(math.error!=Error::ok)return math.error;")
     (loop for (k) in (fourth f) do (line "s.f~a=new~a;" k k))
     (loop for (ev target part k) in writes for i from 0 do (line "ptr~d->f~a=value~d;" i k i))))
+(defun validate-state (ir)
+  (flet ((test (ty value)
+           (cond ((equal ty "Entity") (line "if(!s.world.contains(~a))return Error::invalid;" value))
+                 ((assoc ty (validated-game-enums ir) :test #'equal)
+                  (line "if(!valid(~a))return Error::invalid;" value)))))
+    (loop for (k ty) in (validated-game-slots ir) do (test ty (fmt "s.f~a" k)))
+    (loop for (n parts) in (validated-game-entities ir) for i from 1 do
+      (line "if(!s.world.contains(TEntity{~d}))return Error::invalid;" i)
+      (loop for (part) in (validated-game-components ir) do
+        (line "if(~as.world.has<K~a>(TEntity{~d}))return Error::invalid;"
+              (if (assoc part parts :test #'equal) "!" "") part i)))
+    (loop for (part fields) in (validated-game-components ir)
+          when (some (lambda (f) (not (member (second f) '("Bool" "U32") :test #'equal))) fields) do
+            (line "if(!s.world.every<K~a>([&](const auto& v){" part)
+            (loop for (k ty) in fields do (test ty (fmt "v.f~a" k)))
+            (line "return Error::ok;}))return Error::invalid;"))))
 (defun header (ir)
   (check-type ir validated-game)
   (let* ((components (validated-game-components ir)) (facts (validated-game-facts ir)) (slots (validated-game-slots ir))
@@ -95,6 +111,7 @@
     (line "bool allowed=~a;if(math.error!=Error::ok)return math.error;if(!allowed)return Error::rejected;" (third action))
     (line "emit(E~a{~{~a~^,~}});return math.error;}" (fourth action) (fifth action))
     (line "static Error invariant([[maybe_unused]] const State& s){Math math;")
+    (validate-state ir)
     (dolist (pred (validated-game-checks ir)) (line "if(!(~a))return Error::invariant;" pred))
     (line "return math.error;}")
     (line "static Error reduce(State& s,const Event& event){Math math;const auto prior=s.fphase;")
