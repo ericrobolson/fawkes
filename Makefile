@@ -25,8 +25,9 @@ test: build
 lint: generate
 	bash scripts/lint.sh
 format: generate
+	$(MAKE) -C header-only format
 	clang-format -i runtime/*.hpp runtime/*.h runtime/*.inc runner/*.cpp tests/*.cpp tests/*.hpp tests/*.c
-check: ecs-test
+check: ecs-test header-only-test
 	$(MAKE) check-game GAME=rock-paper-scissors OUTPUT=generated/rock-paper-scissors
 	$(MAKE) check-game GAME=combat-sandbox OUTPUT=generated/combat-sandbox
 .PHONY: check-game
@@ -70,3 +71,10 @@ CHROME ?= google-chrome
 test-combat-html: combat-html
 	$(CHROME) --headless --allow-file-access-from-files --virtual-time-budget=10000 \
 		--dump-dom "file://$(CURDIR)/tests/combat-html.html" | grep -F 'passed</body>'
+
+HEADER_DEMOS := run-rock-paper-scissors run-connect-4 run-beacon-siege run-rts bench-rts
+.PHONY: header-only-test $(HEADER_DEMOS)
+header-only-test:
+	$(MAKE) -C header-only test
+$(HEADER_DEMOS):
+	$(MAKE) -C header-only $@

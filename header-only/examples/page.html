@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fawkes Arcade</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#f8f5ed;--muted:#afafc8;--gold:#ffcf70;--blue:#6cdeef;--red:#ff8274;--edge:#404260}
+body{margin:0;background:radial-gradient(ellipse at top,#292747,#10111f 80%);min-height:100vh;color:var(--ink);font:16px system-ui,sans-serif}
+main{width:min(92%,780px);margin:auto;padding:4vh 0}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:clamp(24px,5vw,40px);letter-spacing:-1.4px;margin:6px 0 0;line-height:1.1}
+small,footer,label{font:bold 12px monospace;letter-spacing:1.8px;text-transform:uppercase;color:var(--muted)}
+small{color:var(--gold)}
+button,dialog,section{border:1px solid var(--edge);background:#1b1d31;color:inherit;border-radius:16px}
+button{background:#2a2c47;cursor:pointer;font:inherit;font-weight:650;border-radius:10px;padding:12px 16px}
+button:enabled:hover{filter:brightness(1.25);transform:translateY(-2px)}
+button:focus-visible{outline:3px solid white;outline-offset:2px}
+button:disabled{cursor:default}
+.primary{background:var(--gold);color:#25182b;border-color:#ffe396;box-shadow:0 3px #ad642c}
+section{margin:22px 0 16px;box-shadow:0 25px 50px #08091666;padding:clamp(12px,3vw,26px)}
+footer{font-size:11px;letter-spacing:1px}
+dialog{width:min(90%,430px);line-height:1.6;padding:24px}
+dialog::backdrop{background:#050616bd}
+dialog h2{margin:0}
+#status{text-align:center;font-size:clamp(16px,3vw,21px);margin:0 0 18px;font-weight:700}
+#reset{display:block;margin:18px auto 0}
+.red{color:var(--red)}.blue{color:var(--blue)}
+.grid{display:grid;gap:10px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.duel{display:flex;align-items:center;justify-content:space-evenly;text-align:center;padding:30px 0;background:#121426;border-radius:12px;margin-bottom:18px}
+.duel div{width:40%}
+.duel strong{font-size:32px;display:block}
+.gesture{display:block;font-size:clamp(48px,11vw,92px);margin:20px 0}
+.grid button{padding:12px 4px}
+.grid button span{display:block;font-size:32px}
+.board{display:grid;grid-template-columns:repeat(7,1fr);margin:auto;gap:1%;padding:10px;background:#424980;border-radius:16px;max-width:min(490px,63vh)}
+.board button{display:grid;gap:5px;background:none;border:none;padding:2px;color:#c3c6f0}
+.board button:enabled:hover{background:#797ddb55;transform:none}
+.disc{aspect-ratio:1;border-radius:50%;background:#10142b;box-shadow:inset 0 4px #06082280}
+.disc.red{background:var(--red)}.disc.blue{background:var(--blue)}
+.ramparts{background:linear-gradient(135deg,#413159,#212042);border-radius:12px;padding:18px;display:flex;justify-content:space-around;text-align:center}
+.ramparts strong{display:block;font-size:22px;margin:6px 0}
+.ramparts div{width:44%}
+progress{width:100%;accent-color:var(--gold)}
+.summary{color:var(--muted);font-size:14px;text-align:center}
+.hand{margin:16px 0 8px}
+.card{display:flex;align-items:center;justify-content:center;gap:8px;min-height:84px;background:linear-gradient(130deg,#352943,#24273e);border:1px solid currentColor;border-radius:10px}
+.card b{font:700 26px Georgia,serif}
+.card i{font:normal 12px system-ui;display:block}
+.card:disabled{opacity:.56}
+.s0{color:#ff9878}.s1{color:#82deff}.s2{color:#8fe2ad}.s3{color:#e0afff}
+.reserve{margin-top:16px;flex-wrap:wrap;font-size:14px}
+.reserve .card{min-height:54px;padding:8px}
+@media(max-width:560px){button{font-size:13px;padding:10px}.grid{gap:6px}.card{flex-direction:column;gap:2px}.card i{font-size:10px}small,label,footer{font-size:10px;letter-spacing:1px}.ramparts{padding:10px 4px}.reserve{gap:6px}.reserve .card{flex-direction:row}.reserve button{flex:1}}
+</style>
+<main>
+<header><div><small>◆ Fawkes Arcade</small><h1></h1></div><button id="help">Rules</button></header>
+<section><div role="status" id="status">Loading…</div><div id="play"></div>
+<button id="reset" disabled>↻ New game</button></section>
+<footer><span>C++20 · WebAssembly</span><span id="count"></span></footer>
+</main>
+<dialog><h2>How to play</h2><p></p><form method="dialog"><button class="primary">Got it</button></form></dialog>
+<script>
+"use strict";
+const $ = selector => document.querySelector(selector);
+const play = $("#play");
+const random = () => crypto.getRandomValues(new Uint32Array(1))[0];
+let wasm, session;
+const value = (field,index=0) => wasm.read_value(session,field,index);
+function send(action,argument=0) {
+  if (wasm.submit(session,action,argument)) throw Error("Command rejected");
+  update();
+}
+function update() {
+  $("#count").textContent = wasm.event_count(session)+" events";
+  const [status,html,done] = view();
+  $("#status").textContent = status;
+  play.innerHTML = html;
+  $("#reset").className = done ? "primary" : "";
+  if (typeof mount === "function") mount();
+}
+function restart() {
+  if (typeof resetView === "function") resetView();
+  if (session) wasm.destroy(session);
+  session = wasm.create(typeof initialValue === "function" ? initialValue() : random());
+  if (!session) throw Error("Invalid game definition");
+  update();
+}
+play.onclick = e => {
+  const button = e.target.closest("button");
+  if (button && button.id !== "reset" && !button.disabled) choose(Number(button.value));
+};
+/* VIEW */
+document.title = $("h1").textContent = title;
+$("dialog p").textContent = rules;
+$("#help").onclick = () => $("dialog").showModal();
+const badFile = () => 8;
+WebAssembly.instantiate(Uint8Array.from(atob("WASM_BYTES"), c=>c.charCodeAt(0)), {
+  wasi_snapshot_preview1:{fd_close:badFile,fd_seek:badFile,fd_write:badFile}
+}).then(({instance})=>{
+  wasm = instance.exports;
+  wasm._initialize();
+  restart();
+  $("#reset").disabled = false;
+  $("#reset").onclick = restart;
+}).catch(error => {
+  $("#status").textContent = "Could not start WebAssembly.";
+  console.error(error);
+});
+</script>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html>
+<title>Frontline benchmark</title>
+<iframe width="1024" height="900" src="../.build/rts.html"></iframe>
+<pre id="report"></pre>
+<script>
+const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+const frame = document.querySelector("iframe");
+const report=document.querySelector("#report");
+window.onload=async()=>{
+  const $=selector=>frame.contentDocument.querySelector(selector);
+  while($("#reset").disabled) await wait(50);
+  function change(selector,value){
+    $(selector).value=value;
+    $(selector).dispatchEvent(new Event("change"));
+  }
+  const tick=()=>Number($("#count").textContent.split(" ")[1]);
+  report.textContent="units,target_hz,ticks_per_second,frames_per_second,tick_p95_ms,missed,kills\n";
+  for(const [units,hz] of [[5000,60],[25000,60],[50000,60],[50000,120]]) {
+    change("#units",units);
+    change("#rate",hz);
+    await wait(3500);
+    const start=performance.now(), first=tick();
+    let frames=0;
+    const costs=[];
+    // Collect actual simulation samples during the same rendered run.
+    const w=frame.contentWindow;
+    const original=w.tick;
+    w.tick=()=>{
+      const t=performance.now();
+      original();
+      costs.push(performance.now()-t);
+    };
+    const dropped=w.missedTicks();
+    while(performance.now()-start<6000) {
+      await new Promise(requestAnimationFrame);
+      frames++;
+    }
+    w.tick=original;
+    const seconds=(performance.now()-start)/1000;
+    costs.sort((a,b)=>a-b);
+    const kills=["#blue","#red"].reduce((total,id)=>total+Number($(id).textContent.match(/(\d+) kills/)[1]),0);
+    if(!kills || !costs.length) throw Error("Battle did not advance");
+    report.textContent+=[units,hz,((tick()-first)/seconds).toFixed(1),(frames/seconds).toFixed(1),
+      costs[Math.ceil(costs.length*.95)-1].toFixed(2),w.missedTicks()-dropped,kills].join(",")+"\n";
+  }
+  console.log("FRONTLINE "+report.textContent.trim().replaceAll("\n",";")+" END");
+};
+</script>

@@ -1,0 +1,67 @@
+<!doctype html>
+<title>Fawkes browser tests</title>
+<body>
+<script>
+const wait = ms => new Promise(resolve=>setTimeout(resolve,ms));
+async function test(name,exercise) {
+  const frame = document.createElement("iframe");
+  frame.src = "../.build/"+name+".html";
+  document.body.append(frame);
+  await new Promise(resolve=>frame.onload=resolve);
+  const get = selector=>frame.contentDocument.querySelector(selector);
+  const check = (ok,message)=>{if(!ok) throw Error(name+" "+message);};
+  for(let i=0;i<100 && get("#reset").disabled;i++) await wait(25);
+  check(!get("#reset").disabled,"loading");
+  get("#help").click();
+  check(get("dialog").open,"rules");
+  get("dialog button").click();
+  function press(n) {
+    const button = get('button[value="'+n+'"]');
+    check(button && !button.disabled,"button "+n);
+    button.click();
+  }
+  exercise(press,get,check);
+  get("#reset").click();
+  check(get("#count").textContent.endsWith("0 events"),"restart");
+  frame.remove();
+}
+async function main() {
+  await test("rock-paper-scissors",(press,get,check)=>{
+    press(1);
+    check(get("#count").textContent==="2 events","round");
+  });
+  await test("connect-4",(press,get,check)=>{
+    [0,1,0,1,0,1,0].forEach(press);
+    check(get("#status").textContent==="Coral wins!","vertical win");
+    check(!get(".board button:enabled"),"finished board");
+  });
+  await test("beacon-siege",(press,get,check)=>{
+    press(6);
+    press(1);
+    check(get('button[value="6"]').disabled,"swap");
+    for(let i=0;i<22 && get(".hand + .grid button:enabled");i++) {
+      press(Number(get(".grid button:enabled").value));
+    }
+    check(!get(".grid button:enabled"),"end of siege");
+    check(get(".summary").textContent.includes("Last volley"),"round summary");
+  });
+  await test("rts",(press,get,check)=>{
+    press(0);
+    check(!get("#step").disabled,"pause");
+    const tick=()=>Number(get("#count").textContent.split(" ")[1]);
+    const start=tick();
+    press(1);
+    check(tick()===start+1,"step");
+    const canvas=get("canvas"), rect=canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new MouseEvent("click",{clientX:rect.left+10,clientY:rect.top+20}));
+    check(tick()===start+1,"rally while paused");
+    get("#units").value="50000";
+    get("#units").dispatchEvent(new Event("change"));
+    press(0);
+    press(1);
+    check(tick()===1,"stress reset");
+  });
+  document.body.textContent = "Browser tests passed";
+}
+main();
+</script>
