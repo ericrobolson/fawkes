@@ -9,12 +9,18 @@ def play(data):
                           capture_output=True).stdout
 
 
-script = Path("tests/match.txt").read_text()
-result = play("bad\n1\n4\n1\n2\n1\n3\nrestart\n" + script)
-assert "Invalid input" in result and result.count("Rejected") == 2
-assert result.count("RoundResolved") == 2 and "MatchEnded winner=OneWins" in result
-assert "scoreOne=2 scoreTwo=0" in result
-assert "Recorded" in play("2\n3\n") and "RoundResolved" not in play("2\n3\n")
+if os.environ["GAME"] == "combat-sandbox":
+    output = play("1\n1\n" + Path("tests/attack.txt").read_text())
+    assert "Rejected" in output and output.count("EntityKilled") == 1
+    assert output.count("amount=10") == 2 and "amount=5" in output
+    assert "phase=Over" in output and "No actions available" in output
+else:
+    script = Path("tests/match.txt").read_text()
+    result = play("bad\n1\n4\n1\n2\n1\n3\nrestart\n" + script)
+    assert "Invalid input" in result and result.count("Rejected") == 2
+    assert result.count("RoundResolved") == 2 and "MatchEnded winner=OneWins" in result
+    assert "scoreOne=2 scoreTwo=0" in result
+    assert "Recorded" in play("2\n3\n") and "RoundResolved" not in play("2\n3\n")
 with tempfile.TemporaryDirectory(dir=".") as out:
     target = Path(out) / "src/game.cpp"
     target.parent.mkdir()

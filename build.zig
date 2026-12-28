@@ -17,9 +17,13 @@ pub fn build(b: *std.Build) void {
     }
     lib.addCSourceFile(.{ .file = root.path(b, "src/game.cpp"), .flags = flags });
     play.addCSourceFile(.{ .file = b.path("runner/main.cpp"), .flags = flags });
-    tests.addCSourceFile(.{ .file = b.path("tests/main.cpp"), .flags = flags });
-    tests.addCSourceFile(.{ .file = b.path("tests/json.cpp"), .flags = flags });
-    tests.addCSourceFile(.{ .file = b.path("tests/abi.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
+    if (b.option(bool, "combat", "Run Combat Sandbox suite") orelse false) {
+        tests.addCSourceFile(.{ .file = b.path("tests/combat.cpp"), .flags = flags });
+    } else {
+        tests.addCSourceFile(.{ .file = b.path("tests/main.cpp"), .flags = flags });
+        tests.addCSourceFile(.{ .file = b.path("tests/json.cpp"), .flags = flags });
+        tests.addCSourceFile(.{ .file = b.path("tests/abi.c"), .flags = &.{ "-std=c11", "-Wall", "-Wextra", "-Werror" } });
+    }
     play.linkLibrary(lib);
     tests.linkLibrary(lib);
     b.installArtifact(lib);

@@ -4,8 +4,10 @@ temp=$(mktemp -d .build/check.XXXXXX)
 for name in a b; do OUTPUT="$temp/$name" python3 scripts/generate.py; done
 diff -ru "$temp/a" "$temp/b"
 zig build -j3 "-Dgame=$OUTPUT" -Doptimize=ReleaseFast --prefix .build/release
+match=tests/match.txt
+if [[ $GAME == combat-sandbox ]]; then match=tests/attack.txt; fi
 play() {
-  "$1" --digest < tests/match.txt > "$temp/$2"
+  "$1" --digest < "$match" > "$temp/$2"
   grep 'digest ' "$temp/$2"
 }
 play zig-out/bin/play debug
@@ -24,8 +26,13 @@ if command -v c++ >/dev/null; then
   san=(-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
   if [[ $(uname) == Linux ]]; then san+=(-no-pie); fi
   if echo 'int main(){}' | c++ "${san[@]}" -x c++ - -o "$temp/probe"; then
-    zig cc -std=c11 -Iruntime -c tests/abi.c -o "$temp/abi.o"
-    c++ "${flags[@]}" "${san[@]}" "${sources[@]}" tests/main.cpp tests/json.cpp "$temp/abi.o" -o "$temp/sanitized"
+    if [[ $GAME == combat-sandbox ]]; then
+      suite=(tests/combat.cpp)
+    else
+      suite=(tests/main.cpp tests/json.cpp "$temp/abi.o")
+      zig cc -std=c11 -Iruntime -c tests/abi.c -o "$temp/abi.o"
+    fi
+    c++ "${flags[@]}" "${san[@]}" "${sources[@]}" "${suite[@]}" -o "$temp/sanitized"
     ASAN_OPTIONS=detect_leaks=0 "$temp/sanitized"
   else echo "Sanitizer runtime unavailable"; fi
 else echo "Second compiler and sanitizers unavailable"; fi

@@ -27,9 +27,11 @@ def inspect(node):
     ty = node.type.get_canonical().spelling
     if banned_type.search(ty):
         failures.add((loc.file.name, loc.line, ty))
-    if node.kind == ci.CursorKind.CALL_EXPR and name in banned_calls:
+    # libclang 18 exposes C++20 nodes missing from its Python enum.
+    # Compare raw kind IDs and still inspect every owned child.
+    if node._kind_id == ci.CursorKind.CALL_EXPR.value and name in banned_calls:
         failures.add((loc.file.name, loc.line, name))
-    if node.kind == ci.CursorKind.INCLUSION_DIRECTIVE:
+    if node._kind_id == ci.CursorKind.INCLUSION_DIRECTIVE.value:
         if name in bad_headers or name.startswith(("godot_cpp/", "Engine/", "UObject/", "sys/")):
             failures.add((loc.file.name, loc.line, name))
     for child in node.get_children():

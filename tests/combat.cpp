@@ -53,4 +53,54 @@ void serialization() {
   CHECK(state.world.destroy(hero));
   CHECK(!g::Session::restore(state));
 }
-int main() { serialization(); }
+struct Broken : g::Model {
+  static State initial() {
+    auto s = g::Model::initial();
+    s.fround = 0;
+    return s;
+  }
+};
+int main() {
+  serialization();
+  CHECK(scenarios());
+  Session<Broken> broken;
+  auto old = broken.journal();
+  CHECK(broken.submit(attack) == Error::invariant && broken.journal() == old);
+  g::Session game;
+  auto hp = [&] { return game.state().world.get<g::KHealth>(dummy)->fcurrent; };
+  CHECK(hp() == 25 && game.state().world.get<g::KHealth>(hero)->fcurrent == 100);
+  CHECK(game.state().world.has<g::KEnemy>(dummy) &&
+        !game.state().world.has<g::KAttackPower>(dummy));
+  old = game.journal();
+  for (auto cmd : {g::CAttack{{0}, dummy}, g::CAttack{hero, {3}}, g::CAttack{hero, hero},
+                   g::CAttack{dummy, hero}}) {
+    CHECK(game.submit(cmd) == Error::rejected && game.journal() == old);
+  }
+  for (U remaining : {15u, 5u, 0u}) {
+    old = game.journal();
+    CHECK(game.submit(attack, remaining ? 1 : 2) == Error::limit && game.journal() == old);
+    CHECK(game.submit(attack) == Error::ok && hp() == remaining);
+  }
+  CHECK(game.state().fphase == g::TPhase::VOver && game.events().size() == 7);
+  old = game.journal();
+  CHECK(game.submit(attack) == Error::rejected && game.journal() == old);
+  constexpr Seq causes[] = {0, 1, 0, 3, 0, 5, 6};
+  constexpr Seq commands[] = {1, 1, 2, 2, 3, 3, 3};
+  for (std::size_t i = 0; i < 7; ++i) {
+    const auto &e = game.events()[i];
+    CHECK(e.sequence == i + 1 && e.parent.value_or(0) == causes[i] && e.command == commands[i]);
+    CHECK(e.event.index() == (i == 6 ? 2 : i % 2));
+    if (i % 2)
+      CHECK(std::get<g::EDamageDealt>(e.event).famount == (i == 5 ? 5u : 10u));
+  }
+  auto commandsReplay = g::Session::replay_commands(1, game.commands());
+  auto eventsReplay = g::Session::replay_events(1, game.events());
+  CHECK(commandsReplay && commandsReplay.value.journal() == old && eventsReplay &&
+        eventsReplay.value == game.state());
+  auto invalid = game.events();
+  std::get<g::EDamageDealt>(invalid[1].event).famount = 26;
+  CHECK(g::Session::replay_events(1, invalid).error == Error::overflow);
+  auto handle = gc_create();
+  CHECK(gc_submit(handle, 1, 2) == 0 && gc_snapshot(handle, nullptr, 0) > 0);
+  gc_destroy(handle);
+}

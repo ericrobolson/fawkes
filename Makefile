@@ -19,14 +19,18 @@ build: generate
 run: build
 	zig-out/bin/play
 test: build
-	zig build test -j3 "-Dgame=$$OUTPUT"
+	zig build test -j3 -Dcombat=$(if $(filter combat-sandbox,$(GAME)),true,false) "-Dgame=$$OUTPUT"
 	sbcl --dynamic-space-size 3072 --script tests/compiler.lisp
 	python3 tests/integration.py
 lint: generate
 	bash scripts/lint.sh
 format: generate
 	clang-format -i runtime/*.hpp runtime/*.h runtime/*.inc runner/*.cpp tests/*.cpp tests/*.hpp tests/*.c
-check: test lint unreal
+check: ecs-test
+	$(MAKE) check-game GAME=rock-paper-scissors OUTPUT=generated/rock-paper-scissors
+	$(MAKE) check-game GAME=combat-sandbox OUTPUT=generated/combat-sandbox
+.PHONY: check-game
+check-game: test lint unreal
 	bash scripts/check.sh
 unreal: generate
 	bash scripts/export.sh
