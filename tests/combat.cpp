@@ -50,6 +50,15 @@ void serialization() {
   reject([](auto &d) { d["entities"][0]["components"]["Health"]["maximum"] = 4294967296ULL; });
   reject([](auto &d) { d["phase"] = "Unknown"; });
   auto state = game.state();
+  // Destroyed IDs leave gaps, even if the next allocation reuses an EnTT slot.
+  auto removed = state.world.create().value;
+  auto live = state.world.create().value;
+  CHECK(state.world.destroy(removed));
+  CHECK(state.world.attach(live, g::KHealth{3, 5}));
+  CHECK(state.world.destroy(state.world.create().value));
+  auto saved = json::decode<g::GameState>(json::encode(state));
+  CHECK(saved && saved.value == state);
+  CHECK(saved.value.world.create().value == state.world.create().value);
   CHECK(state.world.destroy(hero));
   CHECK(!g::Session::restore(state));
 }

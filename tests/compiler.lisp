@@ -31,6 +31,7 @@
     (bad "unknown reference" (d::entity "Bad" (list (d::tuple "Missing" nil))))
     (bad "wrong constructor arity" (d::entity "Bad" (list (d::tuple "Health" nil))))
     (bad "expected U32" (d::entity "Bad" (list (d::tuple "AttackPower" (list d::never)))))
+    (bad "invalid access name" (d::ensure "Bad" (d::refentity "Hero.Health.current")))
     (bad "unknown symbol @Ghost" (d::ensure "Bad" (d::hascomponent (d::refentity "Ghost") "Health")))
     (bad "unknown symbol %Unknown" (d::ensure "Bad" (d::hascomponent (d::refentity "Hero") "Unknown")))
     (bad "expected Entity" (d::ensure "Bad" (d::hascomponent (d::lit 1) "Health")))

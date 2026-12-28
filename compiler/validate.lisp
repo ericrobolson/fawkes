@@ -50,6 +50,7 @@
              (env (append constants (loop for (key ty) in slots collect
                                  (binding "." key ty (fmt "s.f~a" key) ))))
              (errors nil))
+        (when (assoc "Entity" enums :test #'equal) (error "reserved type Entity"))
         (unique (append types (mapcar #'first components)))
         (when (and components (assoc "entities" slots :test #'equal)) (error "reserved slot entities"))
         (labels ((members (prefix part fields)
@@ -110,19 +111,19 @@
                     (loop for (k ty) in fields for x in (second part) collect
                       (progn (unless (d::initializer x) (error "nonconstant component initializer"))
                              (expr (fmt "~a.~a" n k) ty x constants))))))
-          (loop for (ev target part k x) in assignments
-                for params = (second (lookup ev facts))
-                for ty = (second (lookup k (second (lookup part components))))
-                with seen = nil do
-            (unless (equal "Entity" (second (lookup target params))) (error "expected Entity target"))
-            (let ((key (list ev target part k)))
-              (when (member key seen :test #'equal) (error "duplicate assignment ~a" key))
-              (push key seen)))
           (setf assignments
-                (loop for (ev target part k x) in assignments collect
-                  (list ev target part k (expr (fmt "~a.~a" ev k)
-                    (second (lookup k (second (lookup part components))))
-                    x (scope (second (lookup ev facts)))))))
+                (loop with seen = nil
+                      for (ev target part k x) in assignments
+                      for params = (second (lookup ev facts))
+                      for ty = (second (lookup k (second (lookup part components))))
+                      for key = (list ev target part k)
+                      do (unless (equal "Entity" (second (lookup target params)))
+                           (error "expected Entity target"))
+                         (when (member key seen :test #'equal)
+                           (error "duplicate assignment ~a" key))
+                         (push key seen)
+                      collect (list ev target part k
+                                    (expr (fmt "~a.~a" ev k) ty x (scope params)))))
           (loop for slot in slots do
             (unless (d::initializer (third slot)) (error "~a: initial value must be constant" (first slot)))
             (setf (third slot) (expr (first slot) (second slot) (third slot) constants)))
