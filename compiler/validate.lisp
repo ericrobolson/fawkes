@@ -1,0 +1,106 @@
+(defpackage :gamec (:use :cl) (:local-nicknames (:d :gamec.dsl)))
+(in-package :gamec)
+(defun fmt (pattern &rest args) (apply #'format nil pattern args))
+(defstruct validated-game name version enums slots facts action rules edges checks tests)
+(defun identifier (name)
+  (unless (and (plusp (length name)) (alpha-char-p (char name 0))
+               (every (lambda (c) (and (< (char-code c) 128) (alphanumericp c))) name))
+    (error "unsafe identifier ~s" name))
+  name)
+(defun unique (names)
+  (loop for (n . rest) on names do
+    (identifier n)
+    (when (member n rest :test #'equal) (error "duplicate definition ~a" n))))
+(defun lookup (key rows)
+  (or (assoc key rows :test #'equal) (error "unknown reference ~a" key)))
+(defun reachable (start edges)
+  (let ((seen nil) (todo (list start)))
+    (loop while todo for n = (pop todo) do
+      (unless (member n seen :test #'equal)
+        (push n seen)
+        (loop for (a b) in edges when (equal a n) do (push b todo))))
+    seen))
+(defun check-cycles (rules)
+  (let ((all nil) (strict nil))
+    (loop for (name src guard dest) in rules do
+      (push (list src dest) all)
+      (when (d::unconditional guard) (push (list src dest) strict)))
+    (dolist (edges (list strict all))
+      (loop for (a b) in edges when (member a (reachable b edges) :test #'equal) do
+        (if (eq edges strict) (error "unconditional event cycle at ~a" a)
+            (warn "conditional cycle at ~a, runtime budget applies" a))))))
+(defun pairs (xs) (mapcar #'d::pair-row xs))
+(defun binding (prefix name ty code) (d::bind (fmt "~a~a" prefix name) ty code))
+(defun validate (spec)
+  (destructuring-bind (name version rows) (d::unpack spec)
+    (identifier name)
+    (unless (typep version '(integer 1 4294967295)) (error "invalid schema"))
+    (flet ((group (kind) (loop for (k . row) in rows when (eq k kind) collect row)))
+      (let* ((enums (group :enum)) (slots (group :slot)) (facts (group :fact))
+             (rules (group :react)) (edges (group :edge)) (actions (group :action))
+             (types (append '("U32" "Bool") (mapcar #'first enums)))
+             (tags (loop for (ty values) in enums append
+                     (loop for v in values collect
+                       (binding (fmt "~a:" ty) v ty (fmt "T~a::V~a" ty v)))))
+             (env (append tags (loop for (key ty) in slots collect
+                                 (binding "." key ty (fmt "s.f~a" key) ))))
+             (errors nil))
+        (unique types)
+        (unique (loop for (kind n) in rows unless (eq kind :edge) collect n))
+        (loop for (ty values) in enums do
+          (unless (<= 1 (length values) 255) (error "invalid enum ~a" ty)) (unique values))
+        (unless (and (= 1 (length actions)) (<= 1 (length facts) 255))
+          (error "need one action and 1..255 facts with reducers"))
+        (loop for (n ty) in slots unless (member ty types :test #'equal)
+              do (error "~a: unknown type ~a" n ty))
+        (unless (and (equal "Phase" (second (lookup "phase" slots)))
+                     (equal "U32" (second (lookup "round" slots)))) (error "invalid phase/round"))
+        (dolist (r (append actions facts))
+          (setf (second r) (pairs (second r)))
+          (unique (mapcar #'first (second r)))
+          (loop for (k ty) in (second r) do
+            (unless (member ty types :test #'equal) (error "~a.~a unknown type ~a" (first r) k ty))))
+        (let ((ps (second (first actions))))
+          (unless (= 2 (length ps)) (error "action needs two enum inputs"))
+          (dolist (p ps) (lookup (second p) enums)))
+        (check-cycles rules)
+        (labels ((expr (ctx ty x scope)
+                   (handler-case (d::require-type ty (d::lower scope x))
+                     (error (e) (push (fmt "~a: ~a" ctx e) errors) "")))
+                 (scope (params)
+                   (append env (loop for (k ty) in params collect
+                                 (binding "$" k ty (fmt "p.f~a" k)))))
+                 (trigger (r params)
+                   (destructuring-bind (n source guard dest args) r
+                     (let ((fields (second (lookup dest facts))) (local (scope params)))
+                       (unless (= (length fields) (length args)) (error "~a: wrong payload for ~a" n dest))
+                       (list n source (expr (fmt "~a.guard" n) "Bool" guard local) dest
+                             (loop for (k ty) in fields for x in args collect
+                               (expr (fmt "~a.~a" n k) ty x local)))))))
+          (loop for slot in slots do
+            (unless (d::initializer (third slot)) (error "~a: initial value must be constant" (first slot)))
+            (setf (third slot) (expr (first slot) (second slot) (third slot) tags)))
+          (loop for fact in facts for writes = (pairs (fourth fact)) do
+            (unique (mapcar #'first writes))
+            (setf (fourth fact)
+                  (loop for (k x) in writes collect
+                    (list k (expr (fmt "~a.~a" (first fact) k) (second (lookup k slots))
+                                  x (scope (second fact)))))))
+          (setf rules (loop for r in rules collect (trigger r (second (lookup (second r) facts)))))
+          (let* ((action (trigger (first actions) (second (first actions))))
+                 (checks (loop for (n pred) in (group :ensure) collect (expr n "Bool" pred env)))
+                 (tests (loop for (n steps pred) in (group :scenario) collect
+                          (list n (loop for step in (pairs steps) collect
+                                    (loop for v in step for (k ty) in (second action) collect
+                                      (expr n ty (d::tag ty v) tags)))
+                                (expr n "Bool" pred env)))))
+            (when errors (error "~{~a~%~}" (reverse errors)))
+            (let* ((phases (second (lookup "Phase" enums)))
+                   (initial (third (lookup "phase" slots)))
+                   (start (find initial phases :test #'equal :key (lambda (v) (fmt "TPhase::V~a" v)))))
+              (unless start (error "initial phase must be a tag"))
+              (dolist (e edges) (dolist (v e) (unless (member v phases :test #'equal) (error "unknown phase ~a" v))))
+              (let ((missing (set-difference phases (reachable start edges) :test #'equal)))
+                (when missing (error "unreachable phase ~a" missing))))
+            (make-validated-game :name name :version version :enums enums :slots slots
+             :facts facts :action action :rules rules :edges edges :checks checks :tests tests)))))))

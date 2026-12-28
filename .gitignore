@@ -1,0 +1,9 @@
+.tools/
+generated/
+zig-out/
+.zig-cache/
+.build/
+__pycache__/
+.*
+!.git*
+!.clang*

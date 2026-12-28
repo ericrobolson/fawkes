@@ -1,0 +1,3 @@
+Checks: '-*,clang-analyzer-core.*,bugprone-narrowing-conversions,bugprone-use-after-move,bugprone-branch-clone,bugprone-sizeof-expression,bugprone-suspicious-semicolon,portability-*'
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*(core.hpp|game.hpp|game_abi.h|abi.inc)$'
