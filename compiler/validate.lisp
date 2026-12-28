@@ -1,7 +1,7 @@
 (defpackage :gamec (:use :cl) (:local-nicknames (:d :gamec.dsl)))
 (in-package :gamec)
 (defun fmt (pattern &rest args) (apply #'format nil pattern args))
-(defstruct validated-game name version enums slots facts action rules edges checks tests)
+(defstruct validated-game name version enums slots facts action rules edges checks tests components entities assignments)
 (defun identifier (name)
   (unless (and (plusp (length name)) (alpha-char-p (char name 0))
                (every (lambda (c) (and (< (char-code c) 128) (alphanumericp c))) name))
@@ -38,15 +38,37 @@
     (flet ((group (kind) (loop for (k . row) in rows when (eq k kind) collect row)))
       (let* ((enums (group :enum)) (slots (group :slot)) (facts (group :fact))
              (rules (group :react)) (edges (group :edge)) (actions (group :action))
-             (types (append '("U32" "Bool") (mapcar #'first enums)))
+             (components (group :component)) (entities (group :entity))
+             (assignments (group :assign))
+             (types (append (when components '("Entity")) '("U32" "Bool") (mapcar #'first enums)))
              (tags (loop for (ty values) in enums append
                      (loop for v in values collect
                        (binding (fmt "~a:" ty) v ty (fmt "T~a::V~a" ty v)))))
-             (env (append tags (loop for (key ty) in slots collect
+             (refs (loop for (n) in entities for i from 1 collect
+                     (binding "@" n "Entity" (fmt "TEntity{~d}" i))))
+             (constants (append refs tags))
+             (env (append constants (loop for (key ty) in slots collect
                                  (binding "." key ty (fmt "s.f~a" key) ))))
              (errors nil))
-        (unique types)
-        (unique (loop for (kind n) in rows unless (eq kind :edge) collect n))
+        (unique (append types (mapcar #'first components)))
+        (when (and components (assoc "entities" slots :test #'equal)) (error "reserved slot entities"))
+        (labels ((members (prefix part fields)
+                   (loop for (k ty) in fields do
+                     (push (binding prefix (fmt "~a.~a" part k) ty (fmt "&K~a::f~a" part k)) env))))
+          (loop for c in components for n = (first c) do
+            (setf (second c) (pairs (second c)))
+            (unique (mapcar #'first (second c)))
+            (loop for (k ty) in (second c) unless (member ty types :test #'equal)
+                  do (error "~a.~a unknown type ~a" n k ty))
+            (push (binding "%" n "Component" (fmt "K~a" n)) env)
+            (members "" n (second c)))
+          (loop for e in entities do
+            (setf (second e) (pairs (second e)))
+            (unique (mapcar #'first (second e)))
+            (loop for (part) in (second e) do
+              (members (fmt "@~a." (first e)) part (second (lookup part components))))))
+        (when (and entities (null components)) (error "entities require components"))
+        (unique (loop for (kind n) in rows unless (member kind '(:edge :assign)) collect n))
         (loop for (ty values) in enums do
           (unless (<= 1 (length values) 255) (error "invalid enum ~a" ty)) (unique values))
         (unless (and (= 1 (length actions)) (<= 1 (length facts) 255))
@@ -61,8 +83,11 @@
           (loop for (k ty) in (second r) do
             (unless (member ty types :test #'equal) (error "~a.~a unknown type ~a" (first r) k ty))))
         (let ((ps (second (first actions))))
-          (unless (= 2 (length ps)) (error "action needs two enum inputs"))
-          (dolist (p ps) (lookup (second p) enums)))
+          (unless (= 2 (length ps)) (error "action needs two inputs"))
+          (dolist (p ps)
+            (if (equal (second p) "Entity")
+                (unless entities (error "entity input needs initial entities"))
+                (lookup (second p) enums))))
         (check-cycles rules)
         (labels ((expr (ctx ty x scope)
                    (handler-case (d::require-type ty (d::lower scope x))
@@ -77,9 +102,30 @@
                        (list n source (expr (fmt "~a.guard" n) "Bool" guard local) dest
                              (loop for (k ty) in fields for x in args collect
                                (expr (fmt "~a.~a" n k) ty x local)))))))
+          (loop for (n parts) in entities do
+            (loop for part in parts for fields = (second (lookup (first part) components)) do
+              (unless (= (length fields) (length (second part)))
+                (error "~a: wrong constructor arity for ~a" n (first part)))
+              (setf (second part)
+                    (loop for (k ty) in fields for x in (second part) collect
+                      (progn (unless (d::initializer x) (error "nonconstant component initializer"))
+                             (expr (fmt "~a.~a" n k) ty x constants))))))
+          (loop for (ev target part k x) in assignments
+                for params = (second (lookup ev facts))
+                for ty = (second (lookup k (second (lookup part components))))
+                with seen = nil do
+            (unless (equal "Entity" (second (lookup target params))) (error "expected Entity target"))
+            (let ((key (list ev target part k)))
+              (when (member key seen :test #'equal) (error "duplicate assignment ~a" key))
+              (push key seen)))
+          (setf assignments
+                (loop for (ev target part k x) in assignments collect
+                  (list ev target part k (expr (fmt "~a.~a" ev k)
+                    (second (lookup k (second (lookup part components))))
+                    x (scope (second (lookup ev facts)))))))
           (loop for slot in slots do
             (unless (d::initializer (third slot)) (error "~a: initial value must be constant" (first slot)))
-            (setf (third slot) (expr (first slot) (second slot) (third slot) tags)))
+            (setf (third slot) (expr (first slot) (second slot) (third slot) constants)))
           (loop for fact in facts for writes = (pairs (fourth fact)) do
             (unique (mapcar #'first writes))
             (setf (fourth fact)
@@ -92,7 +138,7 @@
                  (tests (loop for (n steps pred) in (group :scenario) collect
                           (list n (loop for step in (pairs steps) collect
                                     (loop for v in step for (k ty) in (second action) collect
-                                      (expr n ty (d::tag ty v) tags)))
+                                      (expr n ty (if (equal ty "Entity") (d::refentity v) (d::tag ty v)) constants)))
                                 (expr n "Bool" pred env)))))
             (when errors (error "~{~a~%~}" (reverse errors)))
             (let* ((phases (second (lookup "Phase" enums)))
@@ -103,4 +149,5 @@
               (let ((missing (set-difference phases (reachable start edges) :test #'equal)))
                 (when missing (error "unreachable phase ~a" missing))))
             (make-validated-game :name name :version version :enums enums :slots slots
+             :components components :entities entities :assignments assignments
              :facts facts :action action :rules rules :edges edges :checks checks :tests tests)))))))

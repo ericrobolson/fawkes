@@ -1,0 +1,45 @@
+(cl:in-package :gamec.dsl)
+(coalton-toplevel
+ (define active-phase (Tag "Phase" "Active"))
+ (define attacker (Param "attacker"))
+ (define victim (Param "target"))
+ (define hero (RefEntity "Hero"))
+ (define dummy (RefEntity "TrainingDummy"))
+ (define (hp who) (Attr who "Health" "current"))
+ (define (alive who) (Both (HasComponent who "Health") (GreaterThan (hp who) (Lit 0))))
+ (define (bounded who) (AtMost (hp who) (Attr who "Health" "maximum")))
+ (define participants (make-list (Tuple "attacker" "Entity") (Tuple "target" "Entity")))
+ (define allowed
+   (Both (Same (Field "phase") active-phase)
+     (Both (NegateBool (Same attacker victim))
+       (Both (Both (alive attacker) (HasComponent attacker "AttackPower"))
+             (Both (alive victim) (HasComponent victim "Enemy"))))))
+ (define encounter
+   (make-list
+    (EnumDef "Phase" (make-list "Active" "Over"))
+    (Edge "Active" "Over")
+    (Slot "phase" "Phase" active-phase True)
+    (Slot "round" "U32" (Lit 1) True)
+    (Component "Health" (make-list (Tuple "current" "U32") (Tuple "maximum" "U32")))
+    (Component "Position" (make-list (Tuple "x" "U32") (Tuple "y" "U32")))
+    (Component "AttackPower" (make-list (Tuple "amount" "U32")))
+    (Component "Enemy" Nil)
+    (Entity "Hero" (make-list
+      (Tuple "Health" (make-list (Lit 100) (Lit 100)))
+      (Tuple "Position" (make-list (Lit 0) (Lit 0)))
+      (Tuple "AttackPower" (make-list (Lit 10)))))
+    (Entity "TrainingDummy" (make-list
+      (Tuple "Health" (make-list (Lit 25) (Lit 25)))
+      (Tuple "Position" (make-list (Lit 1) (Lit 0)))
+      (Tuple "Enemy" Nil)))
+    (Action "Attack" participants allowed "AttackPerformed" (make-list attacker victim))
+    (Fact "AttackPerformed" participants True Nil)
+    (React "Strike" "AttackPerformed" Always "DamageDealt"
+      (make-list victim (Minimum (hp victim) (Attr attacker "AttackPower" "amount"))))
+    (Fact "DamageDealt" (make-list (Tuple "target" "Entity") (Tuple "amount" "U32")) True Nil)
+    (Assign "DamageDealt" "target" "Health" "current" (Minus (hp victim) (Param "amount")))
+    (React "CheckDeath" "DamageDealt" (Same (hp victim) (Lit 0)) "EntityKilled" (make-list victim))
+    (Fact "EntityKilled" (make-list (Tuple "target" "Entity")) True
+      (make-list (Tuple "phase" (Tag "Phase" "Over"))))
+    (Ensure "HealthBounds" (Both (bounded hero) (bounded dummy)))
+    (Ensure "ValidRound" (AtLeast (Field "round") (Lit 1))))))

@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -53,6 +54,13 @@ struct Fixed {
 };
 struct Math {
   Error error{};
+  U minus(U a, U b) {
+    if (a < b) {
+      error = Error::overflow;
+      return 0;
+    }
+    return a - b;
+  }
   U plus(U a, U b) {
     if (a > std::numeric_limits<U>::max() - b) {
       error = Error::overflow;
@@ -116,13 +124,7 @@ public:
     }
     return b;
   }
-  Error submit(Command c, U budget = 64) {
-    Session stage = *this;
-    auto err = stage.apply(c, budget);
-    if (err == Error::ok)
-      *this = std::move(stage);
-    return err;
-  }
+  Error submit(Command c, U budget = 64) { return apply(c, budget); }
   static Result<State> replay_events(U version, const std::vector<Entry> &entries) {
     if (version != M::version)
       return {{}, Error::incompatible};
@@ -156,22 +158,28 @@ private:
     auto emit = [&](Event e) { queue.emplace_back(e, parent); };
     if (auto err = M::start(current, c, emit); err != Error::ok)
       return err;
-    inputs.push_back(c);
+    if (inputs.size() == std::numeric_limits<Seq>::max())
+      return Error::overflow;
+    State staged = current;
+    std::vector<Entry> pending;
     for (std::size_t i = 0; i < queue.size(); ++i) {
       if (i >= budget)
         return Error::limit;
       const auto [event, cause] = queue[i];
-      const auto round = current.fround;
-      const auto phase = current.fphase;
-      if (auto err = M::reduce(current, event); err != Error::ok)
+      const auto round = staged.fround;
+      const auto phase = staged.fphase;
+      if (auto err = M::reduce(staged, event); err != Error::ok)
         return err;
-      if (log.size() == std::numeric_limits<Seq>::max())
+      if (pending.size() == std::numeric_limits<Seq>::max() - log.size())
         return Error::overflow;
-      parent = static_cast<Seq>(log.size()) + 1;
-      log.push_back({*parent, round, phase, cause, static_cast<Seq>(inputs.size()), event});
-      if (auto err = M::react(current, event, emit); err != Error::ok)
+      parent = static_cast<Seq>(log.size() + pending.size()) + 1;
+      pending.push_back({*parent, round, phase, cause, static_cast<Seq>(inputs.size()) + 1, event});
+      if (auto err = M::react(staged, event, emit); err != Error::ok)
         return err;
     }
+    current = std::move(staged);
+    inputs.push_back(c);
+    log.insert(log.end(), pending.begin(), pending.end());
     return Error::ok;
   }
 };
