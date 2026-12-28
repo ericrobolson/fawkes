@@ -15,12 +15,20 @@ template <class... Components> class World {
   entt::registry registry;
   std::map<EntityId, entt::entity> handles;
   Seq next = 1;
-  template <class C> void clone(const World &src, EntityId id) {
+  // Copy directly between known handles. No per-component tree lookup.
+  template <class C> void clone(const World &src, entt::entity from, entt::entity to) {
     if constexpr (std::is_empty_v<C>) {
-      if (src.has<C>(id))
-        attach(id, C{});
-    } else if (auto p = src.get<C>(id))
-      attach(id, *p);
+      if (src.registry.template all_of<C>(from))
+        registry.emplace<C>(to);
+    } else if (auto p = src.registry.template try_get<C>(from)) {
+      registry.emplace<C>(to, *p);
+    }
+  }
+  entt::entity insert(EntityId id) {
+    auto h = registry.create();
+    registry.emplace<EntityId>(h, id);
+    handles.emplace_hint(handles.end(), id, h);
+    return h;
   }
   template <class C> bool same(const World &other, EntityId id) const {
     if (has<C>(id) != other.has<C>(id))
@@ -36,11 +44,10 @@ public:
   World(World &&) = default;
   World &operator=(World &&) = default;
   World(const World &src) {
-    src.ordered([&](EntityId id) {
-      advance(id.value);
-      create();
-      (clone<Components>(src, id), ...);
-    });
+    for (auto [id, from] : src.handles) {
+      auto to = insert(id);
+      (clone<Components>(src, from, to), ...);
+    }
     next = src.next;
   }
   World &operator=(const World &src) { return *this = World(src); }
@@ -67,9 +74,7 @@ public:
         size() >= entt::entt_traits<entt::entity>::entity_mask)
       return {{}, Error::overflow};
     EntityId id{next++};
-    auto h = registry.create();
-    registry.emplace<EntityId>(h, id);
-    handles.emplace_hint(handles.end(), id, h);
+    insert(id);
     return {id};
   }
   bool destroy(EntityId id) {

@@ -11,6 +11,9 @@ else
   done
 fi
 python3 scripts/policy.py "$unit" "${flags[@]}"
+if [[ $GAME == combat-sandbox ]]; then
+  python3 scripts/policy.py benchmarks/systems.hpp -x c++-header "${flags[@]}"
+fi
 python3 scripts/policy.py tests/fixtures/good.cpp "${flags[@]}"
 for bad in float time unordered platform random; do
   rc=0

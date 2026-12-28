@@ -45,3 +45,12 @@ ecs-test:
 	mkdir -p .build
 	zig c++ -std=c++20 -fno-exceptions -fno-rtti -Wall -Wconversion -Werror -Iruntime tests/ecs.cpp -o .build/ecs
 	.build/ecs
+
+BENCH_COUNTS ?= 1000 5000 20000 50000 100000
+export BENCH_COUNTS
+.PHONY: bench
+bench:
+	$(MAKE) generate GAME=combat-sandbox OUTPUT=generated/combat-sandbox
+	mkdir -p .build
+	zig c++ -O3 -DNDEBUG -std=c++20 -fno-exceptions -fno-rtti -Iruntime -Igenerated/combat-sandbox/include benchmarks/swarm.cpp -o .build/swarm
+	bash -eo pipefail -c '{ .build/swarm; for n in $$BENCH_COUNTS; do .build/swarm "$$n" || exit 1; done; } | tee .build/swarm.csv'
