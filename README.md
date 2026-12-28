@@ -1,8 +1,36 @@
 # gamec
 
 Compile trusted Coalton game declarations into a standalone C++20 library and a
-terminal game. The example is local two-player Rock Paper Scissors, first to two
-wins. No Lisp, Zig runtime or game engine is required by the game logic.
+terminal game. The default is local two-player Rock Paper Scissors, first to two
+wins. Combat Sandbox exercises typed components and EnTT 3.15.0. No Lisp, Zig runtime or game engine is required by the game logic.
+
+## Phase 2
+
+Start with [how it works](docs/how-it-works.md), [ECS authoring](docs/ecs.md),
+[save and restore](docs/serialization.md), [determinism](docs/determinism.md)
+and [benchmark results](benchmarks/results/report.md). The official EnTT
+single header and MIT license are included in runtime/entt.
+
+To start from the offline Git bundle, run these commands in the download
+directory. First-time tool installation needs network access.
+
+```sh
+git clone gamec.bundle gamec
+cd gamec
+make install
+make check
+make run GAME=combat-sandbox
+make bench
+```
+
+Enter 1 then 2 three times to defeat the dummy. Use quit to exit.
+To publish your clone later, first create an empty repository on GitHub.
+The clone points origin at the bundle. Replace that URL before pushing.
+
+```sh
+git remote set-url origin https://github.com/YOUR-ACCOUNT/YOUR-REPO.git
+git push -u origin main
+```
 
 ## Play
 
@@ -43,7 +71,8 @@ SBCL first. On macOS use Xcode command line tools, Homebrew SBCL and GNU Make
 | `make test` | Zig C++/C tests, compiler diagnostics and CLI regressions |
 | `make lint` | Clang-Tidy and libclang policy including negative fixtures |
 | `make format` | Regenerate formatted output and format handwritten core, runner and native tests |
-| `make check` | Tests, lint, export, regeneration, cross-build and sanitizer checks |
+| `make bench` | Headless swarm scaling, results in .build/swarm.csv |
+| `make check` | Both games, ECS tests, lint, export, regeneration, cross-build and sanitizer checks |
 | `make clean` | Remove local build products and verified default files for GAME. Keep .tools and custom outputs |
 | `make unreal` | Export zig-out/unreal/Source/GameCore |
 | `make wasm` | Optional Emscripten JS/WASM build |
@@ -78,18 +107,19 @@ suite expects two wins. Update expectations if making that change permanent.
   Include round U32, phase Phase and a Phase enum. Edge declares a legal
   transition. Staying in the same phase is always allowed.
 * Action takes name, typed parameters, guard, initial fact name and arguments.
-  This slice supports one action with two enum parameters. Fact takes a name,
+  The runner supports one action with two enum or Entity parameters. Fact takes a name,
   parameters, visibility and simultaneous field assignments evaluated against
   the prior state. Nil assignments explicitly mean no-op. Parameters and
   assignments are ordered lists of Tuple pairs.
 * React takes name, source fact, post-state guard, target fact and arguments.
   Ensure takes name and state predicate. Scenario takes name, a list of
-  parameter tag pairs and a final predicate. Each scenario starts fresh.
-* Expressions are Lit, Always, Never, Tag, Field, Param, Same, Both, Either,
-  Plus and Choose. Ordinary Coalton functions compose them. There are no
-  native code escape nodes, loops, RNG, entity store or arbitrary records in
-  the authoring surface. Commands, state and event variants generate records.
-  Only checked U32 addition is currently exposed to authored rules.
+  parameter tag or entity name pairs and a final predicate. Each scenario starts fresh.
+* Expressions include Lit, Always, Never, Tag, Field, Param, Same, Both,
+  Either, Plus, Minus, Minimum, Maximum, LessThan, AtMost, GreaterThan,
+  AtLeast, NegateBool and Choose. U32 addition and subtraction are checked.
+  See [Combat Sandbox](examples/combat-sandbox/game.lisp) for Component,
+  Entity, RefEntity, HasComponent, Attr and Assign. Ordinary Coalton
+  functions compose expressions. There are no raw C++ escape nodes.
 
 ## Execution and wire format
 
@@ -118,7 +148,7 @@ in-memory journals. There is no canonical binary decoder or untrusted journal
 authentication. Both reject a different schema number.
 
 Canonical integers are little-endian. A snapshot starts with U32 schema,
-then slots in declaration order. Enums use one byte, bool uses 0 or 1.
+then slots in declaration order and optional [ECS data](docs/serialization.md). Enums use one byte, bool uses 0 or 1.
 journal() starts with the snapshot, then U32 tag 1 and parameter bytes per
 command, U32 zero terminator, then entries until EOF. Each entry encodes U64
 sequence, U32 round, phase byte, U64 parent (zero absent), U64 command ID,
@@ -184,7 +214,7 @@ schema versions yield Error::incompatible. Invalid JSON, missing or extra
 fields, duplicate keys, raw NULs, nesting beyond depth 12, unknown tags and
 out-of-range integers fail decoding. Invalid in-memory enum values encode
 as null and cannot be decoded. State decoding
-checks authored invariants. A decoded object alone does not establish legal
+checks authored invariants. Use Session::restore for a new journal from a validated snapshot. A decoded object alone does not establish legal
 play. Replay commands to enforce the game's rules. Use replay_events only
 with trusted facts. Canonical bytes remain the source for replay digests.
 

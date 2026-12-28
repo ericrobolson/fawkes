@@ -39,3 +39,20 @@ terminal privacy test was run. Engine loading, browser memory access and
 live terminal echo behavior remain unverified. The regression suites
 target the bundled game. Compiler and runner support a single two-enum
 action. The runtime intentionally has no random source or binary decoder.
+
+## Phase 2 on Ubuntu 24.04.5 x86-64
+
+The imported Init history contained the Phase 1 JSON implementation.
+The baseline passed make check. EnTT 3.15.0 compiled under Zig 0.14.1 with
+exceptions and RTTI disabled. The compiler diagnostics now cover ECS schemas,
+constructors, membership checks, named reads and writes. Combat tests cover
+causal history, atomic failure, bounded attacks, replay, strict JSON and
+continued play from a snapshot.
+
+The two-game check compared Zig Debug, Zig ReleaseFast and GCC scripted
+outputs. The RPS journal digest remained 13611908800460925461 and Combat
+Sandbox produced 18220519158943802773. Checks include portable Unreal source
+exports, ASan/UBSan, regenerated files, policy fixtures and the original
+goal-edit test. Engine loading and WASM builds remain unverified.
+See [measured swarm results](benchmarks/results/report.md) for the native
+batch workload and the distinct transaction probe.
