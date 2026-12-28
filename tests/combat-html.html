@@ -1,0 +1,34 @@
+<!doctype html>
+<title>Combat browser smoke test</title>
+<iframe src="../zig-out/combat.html"></iframe>
+<script>
+const frame = document.querySelector("iframe");
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+let step = 0;
+const check = ok => { ++step; if (!ok) throw Error("unexpected game state at step " + step); };
+window.onload = async () => {
+  const doc = frame.contentDocument;
+  const get = id => doc.getElementById(id);
+  const modal = doc.querySelector("dialog");
+  for(let i=0; i<100 && get("attack").disabled; ++i) await wait(50);
+  check(get("dummy").value === 25);
+  get("help").click();
+  check(modal.open);
+  modal.close();
+  for(const hp of [15,5,0]) {
+    get("attack").click();
+    await wait(250);
+    check(get("dummy").value === hp && get("hero").value === 100);
+  }
+  check(modal.open && get("attack").disabled);
+  check(get("events").children.length === 7 && get("events").textContent.includes("EntityKilled"));
+  modal.querySelector(".gold").click();
+  await wait(100);
+  check(!modal.open && get("dummy").value === 25 && !get("events").children.length);
+  get("attack").click();
+  get("reset").click();
+  await wait(250);
+  check(get("dummy").value === 25 && !get("attack").disabled);
+  document.body.textContent = "Combat browser test passed";
+};
+</script>

@@ -32,6 +32,16 @@ git remote set-url origin https://github.com/YOUR-ACCOUNT/YOUR-REPO.git
 git push -u origin main
 ```
 
+## Browser demo
+
+Run `make combat-html`, then open [zig-out/combat.html](zig-out/combat.html) locally.
+The file embeds the Combat Sandbox as WebAssembly and works offline. Click
+Attack to strike the dummy and inspect the emitted events. Restart creates
+a fresh session. Rebuild after changing the Coalton rules.
+
+Run `make test-combat-html` for the optional headless browser smoke test
+(set `CHROME=chromium` to use Chromium).
+
 ## Play
 
 Use GNU Make, Bash, Python 3.10+ with pip, curl, tar and a native C++ development

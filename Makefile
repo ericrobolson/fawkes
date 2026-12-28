@@ -54,3 +54,19 @@ bench:
 	mkdir -p .build
 	zig c++ -O3 -DNDEBUG -std=c++20 -fno-exceptions -fno-rtti -Iruntime -Igenerated/combat-sandbox/include benchmarks/swarm.cpp -o .build/swarm
 	bash -eo pipefail -c '{ .build/swarm; for n in $$BENCH_COUNTS; do .build/swarm "$$n" || exit 1; done; } | tee .build/swarm.csv'
+
+.PHONY: combat-html
+combat-html:
+	$(MAKE) generate GAME=combat-sandbox OUTPUT=generated/combat-sandbox
+	mkdir -p zig-out
+	zig c++ -target wasm32-wasi -mexec-model=reactor -std=c++20 -Os -fno-exceptions -fno-rtti \
+		-Iruntime -Igenerated/combat-sandbox/include examples/combat-sandbox/web/bridge.cpp \
+		-Wl,--export=gc_create,--export=gc_destroy,--export=gc_submit,--export=health,--export=maximum,--export=over,--export=event_text,--export=release_text \
+		-o zig-out/combat.wasm
+	python3 examples/combat-sandbox/web/embed.py
+
+CHROME ?= google-chrome
+.PHONY: test-combat-html
+test-combat-html: combat-html
+	$(CHROME) --headless --allow-file-access-from-files --virtual-time-budget=10000 \
+		--dump-dom "file://$(CURDIR)/tests/combat-html.html" | grep -F 'passed</body>'
