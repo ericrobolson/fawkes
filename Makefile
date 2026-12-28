@@ -36,3 +36,8 @@ wasm: generate
 clean:
 	python3 scripts/generate.py --clean
 	rm -rf .zig-cache zig-out .build
+.PHONY: ecs-test
+ecs-test:
+	mkdir -p .build
+	zig c++ -std=c++20 -fno-exceptions -fno-rtti -Wall -Wconversion -Werror -Iruntime tests/ecs.cpp -o .build/ecs
+	.build/ecs
