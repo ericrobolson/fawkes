@@ -28,16 +28,27 @@ $(addprefix run-,$(GAMES)): run-%: .build/%.html
 	zig c++ $(FLAGS) $< -o $@
 .build/test-games: $(wildcard examples/*/game.hpp)
 
-test: .build/test-header_only .build/test-games
+.PHONY: run-mooncall
+.build/mooncall: examples/mooncall/main.cpp examples/mooncall/game.hpp fawkes.hpp | .build
+	zig c++ $(FLAGS) $< -o $@
+run-mooncall: .build/mooncall
+	.build/mooncall $(SEED)
+
+.build/test-mooncall: examples/mooncall/test.cpp examples/mooncall/game.hpp tests/check.hpp fawkes.hpp | .build
+	zig c++ $(FLAGS) $< -o $@
+
+test: .build/test-header_only .build/test-games .build/test-mooncall .build/mooncall
 	.build/test-header_only
 	.build/test-games
+	.build/test-mooncall
+	.build/mooncall 42 >/dev/null
 
 browser-test: all
 	$(CHROME) --headless --allow-file-access-from-files --virtual-time-budget=12000 \
 		--dump-dom "file://$(CURDIR)/tests/browser.html" | grep -F 'passed</body>'
 check: test browser-test
 format:
-	clang-format -i fawkes.hpp tests/*.cpp tests/*.hpp examples/*.cpp examples/*/*.hpp
+	clang-format -i fawkes.hpp tests/*.cpp tests/*.hpp examples/*.cpp examples/*/*.hpp examples/mooncall/*.cpp
 
 .PHONY: bench-rts
 bench-rts: .build/rts.html

@@ -37,7 +37,9 @@ git push -u origin main
 [header-only/fawkes.hpp](header-only/fawkes.hpp) provides an independent C++20
 rule builder. Run `make header-only-test` with Zig to exercise it without
 Coalton, generated code, or EnTT. The existing games still use Coalton.
-See the [standalone demos](header-only/README.md#play-the-examples) for
+Run `make -C header-only run-mooncall SEED=42` for an asset-free doubles battle.
+See the [C++ quick start](header-only/README.md#quick-start) for setup and
+the [browser examples](header-only/README.md#play-the-browser-examples) for
 `make run-rock-paper-scissors`, `make run-connect-4`, `make run-beacon-siege` and `make run-rts`.
 
 ## Browser demo

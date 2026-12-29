@@ -113,7 +113,126 @@ void definitions() {
         session.commands().empty());
 }
 
+void random_streams() {
+  fawkes::Rng rng{0};
+  // First draws of Forge autobattler's xoshiro256** seeded by SplitMix64.
+  CHECK(rng.next() == 0x99ec5f36cb75f2b4ULL);
+  CHECK(rng.next() == 0xbf6e1f784956452aULL);
+  CHECK(rng.next() == 0x1a5f849d4933e6e0ULL);
+  auto clone = rng;
+  CHECK(!rng.uniform(0) && !rng.roll(0));
+  CHECK(!rng.chance(0, 10) && !rng.chance(1, 0) && rng.chance(10, 10));
+  CHECK(rng.range(42, 10) == 42 && rng.range(10, 10) == 10);
+  CHECK(rng == clone);
+  CHECK(rng.range(0, std::numeric_limits<U>::max()) == static_cast<U>(clone.next()));
+  for (int i = 0; i < 1000; ++i) {
+    CHECK(rng.range(85, 100) == 85 + clone.uniform(16));
+    CHECK(rng.roll(20) == 1 + clone.uniform(20));
+    CHECK(rng.chance(1, 16) == (clone.uniform(16) == 0));
+  }
+  std::array<U, 6> a{0, 1, 2, 3, 4, 5}, b = a, initial = a;
+  rng.shuffle(a);
+  clone.shuffle(b);
+  CHECK(a == b && rng == clone && a != initial);
+  std::sort(a.begin(), a.end());
+  CHECK(a == initial);
+}
+
+void schedule() {
+  fawkes::Schedule<U> q;
+  CHECK(!q.pop());
+  q.add(7, {.phase = 1, .priority = 100});
+  q.add(6, {.priority = -1});
+  q.add(5, {.initiative = 10});
+  q.add(2, {.initiative = 30, .tie_breaker = 4});
+  q.add(3, {.initiative = 30, .tie_breaker = 4});
+  q.add(4, {.initiative = 30, .tie_breaker = 5});
+  q.add(1, {.priority = 1});
+  CHECK(q.size() == 7);
+  const auto snapshot = q;
+  for (U i = 1; i <= 7; ++i)
+    CHECK(q.pop() == i);
+  CHECK(q.empty() && snapshot.size() == 7);
+}
+
+void ordered_reactions() {
+  struct Step {
+    U id;
+  };
+  using Steps = fawkes::Game<U, fawkes::Commands<Close>, fawkes::Events<Step>>;
+  auto from = [](U id) { return [id](U, Step step) { return step.id == id; }; };
+  auto to = [](U id) { return [id](U, Step) { return Step{id}; }; };
+  auto game =
+      Steps::builder(0)
+          .command<Close>([](auto &cmd) { cmd.emit([](U, Close) { return Step{1}; }); })
+          .event<Step>([&](auto &e) {
+            e.reduce([](U &last, Step step) { last = step.id; })
+                .when(from(1), to(9))
+                .deferred(
+                    10, [](U last, Step step) { return step.id == 1 && last == 5; }, to(6))
+                .immediate(
+                    -10, [](U last, Step step) { return step.id == 1 && last == 1; }, to(99))
+                .immediate(
+                    -10, [](U last, Step step) { return step.id == 1 && last == 3; }, to(4))
+                .immediate(-10, from(1), to(5))
+                .immediate(10, from(1), to(2))
+                .immediate(0, from(2), to(3))
+                .deferred(0, from(2), to(8))
+                .deferred(1, from(6), to(7));
+          })
+          .build();
+  CHECK(game);
+  auto s = game->create();
+  CHECK(s.submit(Close{}, 8) == Error::limit);
+  CHECK(s.events().empty() && s.state() == 0);
+  CHECK(s.submit(Close{}, 9) == Error::ok);
+  CHECK(s.events().size() == 9);
+  for (U i = 0; i < 9; ++i)
+    CHECK(std::get<Step>(s.events()[i]).id == i + 1);
+}
+
+void staged_draws() {
+  struct Turn {
+    fawkes::Rng rng{177};
+    fawkes::Schedule<U> order;
+    bool operator==(const Turn &) const = default;
+  };
+  using Turns = fawkes::Game<Turn, fawkes::Commands<Add>, fawkes::Events<Added>>;
+  auto game = Turns::builder({})
+                  .command<Add>(
+                      [](auto &c) { c.emit([](const Turn &, Add a) { return Added{a.amount}; }); })
+                  .event<Added>([](auto &e) {
+                    e.reduce([](Turn &s, Added a) {
+                       const auto draw = s.rng.roll(20);
+                       s.order.add(draw, {.priority = 1, .tie_breaker = s.rng.next()});
+                       return a.amount ? Error::ok : Error::rejected;
+                     })
+                        .immediate(
+                            0, [](const Turn &, Added a) { return a.amount > 1; },
+                            [](const Turn &, Added a) { return Added{a.amount - 1}; });
+                  })
+                  .build();
+  CHECK(game);
+  auto s = game->create();
+  CHECK(s.submit(Add{0}) == Error::rejected);
+  CHECK(s.submit(Add{5}, 4) == Error::limit);
+  CHECK(s.state() == Turn{});
+  CHECK(s.submit(Add{2}) == Error::ok);
+  const auto snapshot = s.state();
+  CHECK(s.submit(Add{5}, 4) == Error::limit);
+  CHECK(s.state() == snapshot && s.events().size() == 2 && s.commands().size() == 1);
+  CHECK(s.submit(Add{3}) == Error::ok);
+  auto replay = game->create();
+  for (const auto &cmd : s.commands())
+    CHECK(replay.submit(cmd) == Error::ok);
+  CHECK(s.state().order.size() == 5 && replay.state() == s.state());
+}
+
 int main() {
+  random_streams();
+  schedule();
+  ordered_reactions();
+  staged_draws();
   sessions();
   rollback();
   definitions();
