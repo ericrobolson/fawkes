@@ -52,18 +52,21 @@ struct Fixed {
     return b.raw ? convert(narrow(Wide{raw} * scale / b.raw)) : Result<Fixed>{{}, Error::zero};
   }
 };
+// Invalid component reads outrank overflow regardless of operand evaluation order.
 struct Math {
   Error error{};
   U minus(U a, U b) {
     if (a < b) {
-      error = Error::overflow;
+      if (error == Error::ok)
+        error = Error::overflow;
       return 0;
     }
     return a - b;
   }
   U plus(U a, U b) {
     if (a > std::numeric_limits<U>::max() - b) {
-      error = Error::overflow;
+      if (error == Error::ok)
+        error = Error::overflow;
       return 0;
     }
     return a + b;
@@ -146,12 +149,13 @@ public:
     }
     return {s};
   }
-  static Result<Session> replay_commands(U version, const std::vector<Command> &cmds) {
+  static Result<Session> replay_commands(U version, const std::vector<Command> &cmds,
+                                         U budget = 64) {
     if (version != M::version)
       return {{}, Error::incompatible};
     Session session;
     for (auto c : cmds)
-      if (auto err = session.submit(c); err != Error::ok)
+      if (auto err = session.submit(c, budget); err != Error::ok)
         return {{}, err};
     return {std::move(session)};
   }

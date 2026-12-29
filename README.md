@@ -126,6 +126,9 @@ suite expects two wins. Update expectations if making that change permanent.
   type, constant initializer and visibility. Use Bool, U32 or a declared enum.
   Include round U32, phase Phase and a Phase enum. Edge declares a legal
   transition. Staying in the same phase is always allowed.
+  ECS games reserve the slot names `entities` and `nextId` for JSON snapshots.
+  Slot, component field and payload names cannot be `alse`, `loat`, `or` or
+  `riend` because the generated C++ prefix `f` turns them into keywords.
 * Action takes name, typed parameters, guard, initial fact name and arguments.
   The runner supports one action with two enum or Entity parameters. Fact takes a name,
   parameters, visibility and simultaneous field assignments evaluated against
@@ -161,7 +164,9 @@ records pre-event round/phase and then runs reactions in declaration order.
 Failure, including more than 64 events by default, discards the copy.
 Resource exhaustion is outside simulation semantics.
 
-Session::replay_commands(version, commands) reruns validation and rules.
+Session::replay_commands(version, commands, budget) reruns validation and rules.
+The optional per-command budget defaults to 64. Supply the higher limit used
+during play when replaying longer event chains.
 Session::replay_events(version, entries) applies reducers only to trusted
 resolved facts, checking sequence and phase/round context. These are typed
 in-memory journals. There is no canonical binary decoder or untrusted journal

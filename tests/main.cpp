@@ -54,6 +54,23 @@ void cases() {
         CHECK(s.state().fround == 2 && !s.state().freadyOne && !s.state().freadyTwo);
       }
 }
+struct LongChain : g::Model {
+  static Error react(const State &, const Event &event, auto emit) {
+    const auto &choice = std::get<g::EChoiceSubmitted>(event);
+    if (choice.fplayer == one)
+      for (U i = 0; i < 64; ++i)
+        emit(g::EChoiceSubmitted{two, rock});
+    return Error::ok;
+  }
+};
+void replay_budget() {
+  using Match = Session<LongChain>;
+  Match game;
+  CHECK(game.submit({one, rock}, 65) == Error::ok && game.events().size() == 65);
+  CHECK(Match::replay_commands(LongChain::version, game.commands()).error == Error::limit);
+  auto replay = Match::replay_commands(LongChain::version, game.commands(), 65);
+  CHECK(replay && replay.value.journal() == game.journal());
+}
 struct InvalidModel : g::Model {
   static State initial() {
     auto s = g::Model::initial();
@@ -112,6 +129,7 @@ int main() {
   CHECK(c_consumer());
   CHECK(scenarios());
   arithmetic();
+  replay_budget();
   cases();
   match();
   abi();

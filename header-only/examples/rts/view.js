@@ -86,6 +86,19 @@ function tick() {
   if(costs.length>180) costs.shift();
   ticks++;
 }
+function paintUnit(buffer,p,color,large) {
+  const x=p%1024;
+  buffer[p]=color;
+  if(x<1023) buffer[p+1]=color;
+  if(p+1024<buffer.length) {
+    buffer[p+1024]=color;
+    if(x<1023) buffer[p+1025]=color;
+  }
+  if(large) {
+    if(x>0) buffer[p-1]=color;
+    if(p>=1024) buffer[p-1024]=color;
+  }
+}
 function draw() {
   const start=performance.now();
   // Pack RGBA in the browser's native byte order once per palette.
@@ -95,8 +108,7 @@ function draw() {
     const location=read(session,6,i);
     const p=location&0xfffff;
     const color=palette[location>>20?3:1+i%2];
-    words[p]=words[p+1]=words[p+1024]=words[p+1025]=color;
-    if(population<=5000) words[p-1]=words[p-1024]=color;
+    paintUnit(words,p,color,population<=5000);
   }
   ctx.putImageData(pixels,0,0);
   ctx.strokeStyle="#a3bde01a";

@@ -164,6 +164,12 @@ inline Index reserve(const State &s, Index side) {
       return i;
   return 4;
 }
+inline bool single_target(const Build &b, I index) {
+  if (index == 3)
+    return false;
+  return index != 2 ||
+         (b.skill != Volley && b.skill != Tremor && b.skill != Rain && b.skill != Sun);
+}
 inline bool legal(const State &s, const Turn &t) {
   if (s.result)
     return false;
@@ -181,6 +187,8 @@ inline bool legal(const State &s, const Turn &t) {
         claimed = a.target;
       } else {
         if (a.move < 0 || a.move > 4 || a.target < 0 || a.target > 1)
+          return false;
+        if (a.target != 0 && !single_target(s.builds[u.id], a.move))
           return false;
         if (a.move == 4 ? *std::max_element(u.pp.begin(), u.pp.end()) > 0 : !u.pp[Index(a.move)])
           return false;
@@ -204,7 +212,7 @@ inline Action choose(State &s, const Unit &u, Index foe) {
       I value = quarters(m.type, s.builds[v.id]) * m.power * (has(b, m.type) ? 3 : 2) *
                 I(s.ai.range(80, 120));
       if (value > score) {
-        best = {I(i), I(j)};
+        best = {I(i), single_target(b, I(i)) ? I(j) : 0};
         score = value;
       }
     }
@@ -512,17 +520,23 @@ inline MoveInfo move_info(const Build &b, I index) {
       b.coverage < 0 || b.coverage > Steel)
     return {"", -1, 0, "", false};
   auto m = detail::move(b, index);
-  const char *target = index == 3 ? "self" : "single";
-  if (index == 2) {
-    if (b.skill == Volley)
+  const char *target = "single";
+  if (!detail::single_target(b, index)) {
+    if (index == 3)
+      target = "self";
+    else if (b.skill == Volley)
       target = "foes";
-    if (b.skill == Tremor)
+    else if (b.skill == Tremor)
       target = "others";
-    if (b.skill == Rain || b.skill == Sun)
+    else
       target = "field";
   }
-  return {m.name, m.power ? m.type : -1, m.power, target,
-          m.power && (detail::physical & detail::bit(m.type)), index};
+  return {m.name,
+          m.power ? m.type : -1,
+          m.power,
+          target,
+          m.power && (detail::physical & detail::bit(m.type)),
+          index};
 }
 
 class Battle {

@@ -11,6 +11,10 @@
   (loop for (n . rest) on names do
     (identifier n)
     (when (member n rest :test #'equal) (error "duplicate definition ~a" n))))
+(defun check-field (name)
+  ;; record-type prefixes fields with f. Reject C++20 keywords after prefixing.
+  (when (member (fmt "f~a" name) '("false" "float" "for" "friend") :test #'equal)
+    (error "reserved field ~a" name)))
 (defun lookup (key rows)
   (or (assoc key rows :test #'equal) (error "unknown reference ~a" key)))
 (defun reachable (start edges)
@@ -52,15 +56,19 @@
              (errors nil))
         (when (assoc "Entity" enums :test #'equal) (error "reserved type Entity"))
         (unique (append types (mapcar #'first components)))
-        (when (and components (assoc "entities" slots :test #'equal)) (error "reserved slot entities"))
+        (loop for (key) in slots do
+          (check-field key)
+          (when (and components (member key '("entities" "nextId") :test #'equal))
+            (error "reserved slot ~a" key)))
         (labels ((members (prefix part fields)
                    (loop for (k ty) in fields do
                      (push (binding prefix (fmt "~a.~a" part k) ty (fmt "&K~a::f~a" part k)) env))))
           (loop for c in components for n = (first c) do
             (setf (second c) (pairs (second c)))
             (unique (mapcar #'first (second c)))
-            (loop for (k ty) in (second c) unless (member ty types :test #'equal)
-                  do (error "~a.~a unknown type ~a" n k ty))
+            (loop for (k ty) in (second c) do
+              (check-field k)
+              (unless (member ty types :test #'equal) (error "~a.~a unknown type ~a" n k ty)))
             (push (binding "%" n "Component" (fmt "K~a" n)) env)
             (members "" n (second c)))
           (loop for e in entities do
@@ -82,6 +90,7 @@
           (setf (second r) (pairs (second r)))
           (unique (mapcar #'first (second r)))
           (loop for (k ty) in (second r) do
+            (check-field k)
             (unless (member ty types :test #'equal) (error "~a.~a unknown type ~a" (first r) k ty))))
         (let ((ps (second (first actions))))
           (unless (= 2 (length ps)) (error "action needs two inputs"))

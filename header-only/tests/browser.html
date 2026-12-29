@@ -48,6 +48,17 @@ async function main() {
   await test("rts",(press,get,check)=>{
     press(0);
     check(!get("#step").disabled,"pause");
+    const paint=get("canvas").ownerDocument.defaultView.paintUnit;
+    for(const [position,large,expected] of [
+      [1024,true,[0,1024,1025,2048,2049]],
+      [1023,false,[1023,2047]],
+      [3071,true,[2047,3070,3071]],
+      [1025,true,[1,1024,1025,1026,2049,2050]]
+    ]) {
+      const pixels=new Uint32Array(3072);
+      paint(pixels,position,1,large);
+      check(pixels.every((v,i)=>v===Number(expected.includes(i))),"unit pixels at "+position);
+    }
     const tick=()=>Number(get("#count").textContent.split(" ")[1]);
     const start=tick();
     press(1);

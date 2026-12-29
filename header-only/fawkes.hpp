@@ -196,6 +196,11 @@ private:
   explicit Game(const Definition &definition)
       : rules(std::make_shared<const Definition>(definition)) {}
 
+  // Wrapping a null callback in a lambda would hide it from build().
+  template <class F> static bool missing(const F &) { return false; }
+  template <class F> static bool missing(F *fn) { return fn == nullptr; }
+  template <class F> static bool missing(const std::function<F> &fn) { return !fn; }
+
   // Invoke even type-erased callbacks through const captures.
   template <class F> static auto readonly(F fn) {
     return [fn = std::move(fn)](auto &...args) -> decltype(auto) { return fn(args...); };
@@ -212,12 +217,14 @@ public:
     CommandBuilder(CommandRule<T> &r, bool &bad) : rule(r), invalid(bad) {}
     /// Check guards in registration order. The first false result rejects the command.
     template <class F> CommandBuilder &require(F guard) {
+      if (missing(guard))
+        invalid = true;
       rule.guards.emplace_back(readonly(std::move(guard)));
       return *this;
     }
     /// Produce the first event for a command that passed all guards.
     template <class F> CommandBuilder &emit(F fn) {
-      if (rule.emit)
+      if (rule.emit || missing(fn))
         invalid = true;
       rule.emit = readonly(std::move(fn));
       return *this;
@@ -236,7 +243,7 @@ public:
     /// Register at most one reducer taking (State&, const T&).
     /// Return void for success or Error to signal a failure and roll back.
     template <class F> EventBuilder &reduce(F fn) {
-      if (rule.reduce)
+      if (rule.reduce || missing(fn))
         invalid = true;
       rule.reduce = [fn = std::move(fn)](State &state, const T &event) -> Error {
         using Result = std::invoke_result_t<const F &, State &, const T &>;
@@ -283,7 +290,9 @@ public:
 
   private:
     template <class Predicate, class F>
-    static Reaction<T> reaction(std::int32_t priority, Predicate test, F fn) {
+    Reaction<T> reaction(std::int32_t priority, Predicate test, F fn) {
+      if (missing(test) || missing(fn))
+        invalid = true;
       return {priority,
               [test = std::move(test), fn = std::move(fn)](const State &state,
                                                            const T &event) -> std::optional<Event> {
@@ -314,10 +323,12 @@ public:
     }
     /// Check initial state at build time and staged state after each event.
     template <class F> Builder &invariant(F check) {
+      if (missing(check))
+        invalid = true;
       definition.invariants.emplace_back(readonly(std::move(check)));
       return *this;
     }
-    /// Freeze the rules. Returns std::nullopt for missing or duplicate command
+    /// Freeze the rules. Returns std::nullopt for empty callbacks, missing or duplicate command
     /// emitters, duplicate reducers, or an invalid initial state.
     std::optional<Game> build() const {
       if (invalid || !(std::get<CommandRule<Cs>>(definition.commands).emit && ...) ||

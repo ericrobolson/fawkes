@@ -17,5 +17,11 @@ int main() {
   CHECK(copy.get<Hp>(b)->amount == 2 && w.get<Hp>(b)->amount == 5);
   Math m;
   CHECK(!w.read(m, a, &Hp::amount) && m.error == Error::invalid);
+  // Exercise both possible evaluation orders of a missing read and an overflow.
+  CHECK(!m.minus(0, 1) && m.error == Error::invalid);
+  CHECK(!m.plus(UINT32_MAX, 1) && m.error == Error::invalid);
+  Math reversed;
+  CHECK(!reversed.minus(0, 1) && reversed.error == Error::overflow);
+  CHECK(!w.read(reversed, a, &Hp::amount) && reversed.error == Error::invalid);
   CHECK(w.advance(UINT64_MAX) && w.create().error == Error::overflow);
 }

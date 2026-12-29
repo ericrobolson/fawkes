@@ -26,6 +26,15 @@ void rollback() {
   CHECK(!b.resolve({{{-1, 2}, {-1, 2}, {0, 0}, {0, 1}}}));
   CHECK(!b.resolve({{{0, 4}, {0, 0}, {0, 0}, {0, 1}}}));
   CHECK(!b.resolve({{{4, 0}, {0, 0}, {0, 0}, {0, 1}}}));
+  CHECK(!b.resolve({{{3, 1}, {}, {}, {}}}));
+  for (auto skill : {Volley, Tremor, Rain, Sun}) {
+    auto builds = roster;
+    builds[0].skill = skill;
+    Battle spread(1, builds, picks);
+    CHECK(!spread.resolve({{{2, 1}, {}, {}, {}}}));
+    CHECK(spread.commands().empty() && spread.events().empty());
+    CHECK(spread.resolve({{{2, 0}, {}, {}, {}}}));
+  }
   CHECK(!b.resolve({}, 3)); // Fail mid-turn, after AI, tie-breakers and damage rolls.
   CHECK(b.commands().empty() && b.events().empty());
   CHECK(before.sides == b.state().sides && b.log().empty() && b.state().turn == 1);

@@ -81,7 +81,8 @@ Each command needs exactly one emitter. Guards run in registration order and
 stop at the first rejection. Each event may have one reducer and any number
 of reactions. A reducer can return `void` or a `fawkes::Error`. The builder
 returns an empty optional for missing or duplicate emitters, duplicate
-reducers, or an initial state that violates an invariant.
+reducers, empty `std::function` callbacks, null function pointers, or an
+initial state that violates an invariant.
 
 After reduction, the session checks every invariant before running reactions.
 Use `.react(emit)` or `.when(predicate, emit)` to queue another event. Both
