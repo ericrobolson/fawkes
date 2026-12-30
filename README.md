@@ -32,6 +32,14 @@ git remote set-url origin https://github.com/YOUR-ACCOUNT/YOUR-REPO.git
 git push -u origin main
 ```
 
+## Standalone Rust crate
+
+[The Rust quick start](rust/README.md) covers the dependency-free Cargo library,
+the five example games and their replay tests. Run `make rust-test` with Cargo
+or `make rust-check` to include the browser and C++ comparisons.
+Run `cargo run --manifest-path rust/Cargo.toml --example mooncall -- 42`
+to play a seeded doubles battle.
+
 ## Standalone C++ builder
 
 [header-only/fawkes.hpp](header-only/fawkes.hpp) provides an independent C++20

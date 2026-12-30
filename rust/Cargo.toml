@@ -1,0 +1,28 @@
+[package]
+name = "fawkes"
+version = "0.1.0"
+edition = "2021"
+description = "Deterministic, transactional game rules and event journals"
+
+[profile.release]
+overflow-checks = true
+
+[[example]]
+name = "rock-paper-scissors"
+test = true
+
+[[example]]
+name = "connect-4"
+test = true
+
+[[example]]
+name = "beacon-siege"
+test = true
+
+[[example]]
+name = "rts"
+test = true
+
+[[example]]
+name = "mooncall"
+test = true

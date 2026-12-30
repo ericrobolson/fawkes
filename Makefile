@@ -78,3 +78,9 @@ header-only-test:
 	$(MAKE) -C header-only test
 $(HEADER_DEMOS):
 	$(MAKE) -C header-only $@
+
+.PHONY: rust-test rust-check
+rust-test:
+	$(MAKE) -C rust test
+rust-check:
+	$(MAKE) -C rust check
